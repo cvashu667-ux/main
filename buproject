@@ -1,0 +1,140 @@
+import sqlite3
+import getpass
+
+# Connect to SQLite database
+conn = sqlite3.connect("election.db")
+cursor = conn.cursor()
+
+# Create tables
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS candidates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    votes INTEGER DEFAULT 0
+)
+""")
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS voters (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    password TEXT NOT NULL,
+    voted INTEGER DEFAULT 0
+)
+""")
+
+admin_password = "admin123"
+
+def register_voter():
+    print("\n--- Student Voter Registration ---")
+    voter_id = input("Create Student Voter ID: ")
+    cursor.execute("SELECT * FROM voters WHERE id = ?", (voter_id,))
+    if cursor.fetchone():
+        print("Student Voter ID already exists.")
+        return
+    name = input("Enter your name: ")
+    password = getpass.getpass("Create a password: ")
+    cursor.execute("INSERT INTO voters (id, name, password) VALUES (?, ?, ?)", (voter_id, name, password))
+    conn.commit()
+    print(f"Voter '{name}' registered successfully.")
+
+def voter_login():
+    print("\n--- Student Voter Login ---")
+    voter_id = input("Enter Student Voter ID: ")
+    password = getpass.getpass("Enter password: ")
+    cursor.execute("SELECT voted FROM voters WHERE id = ? AND password = ?", (voter_id, password))
+    result = cursor.fetchone()
+    if not result:
+        print("Invalid credentials.")
+        return
+    if result[0]:
+        print("You have already voted.")
+        return
+    cast_vote(voter_id)
+
+def cast_vote(voter_id):
+    print("\n--- Candidates ---")
+    cursor.execute("SELECT id, name FROM candidates")
+    candidates = cursor.fetchall()
+    if not candidates:
+        print("No candidates available.")
+        return
+    for i, (cid, name) in enumerate(candidates, 1):
+        print(f"{i}. {name}")
+    try:
+        choice = int(input("Enter the number of the candidate you want to vote for: "))
+        selected_id = candidates[choice - 1][0]
+        cursor.execute("UPDATE candidates SET votes = votes + 1 WHERE id = ?", (selected_id,))
+        cursor.execute("UPDATE voters SET voted = 1 WHERE id = ?", (voter_id,))
+        conn.commit()
+        print(f"Vote cast successfully.")
+    except (IndexError, ValueError):
+        print("Invalid selection.")
+
+def admin_panel():
+    while True:
+        print("\n--- Admin Panel ---")
+        print("1. Add Candidate")
+        print("2. Remove Candidate")
+        print("3. View Registered Voters")
+        print("4. View Results")
+        print("5. Logout")
+
+        choice = input("Enter your choice: ")
+
+        if choice == "1":
+            name = input("Enter candidate name: ")
+            try:
+                cursor.execute("INSERT INTO candidates (name) VALUES (?)", (name,))
+                conn.commit()
+                print(f"Candidate '{name}' added.")
+            except sqlite3.IntegrityError:
+                print("Candidate already exists.")
+        elif choice == "2":
+            name = input("Enter candidate name to remove: ")
+            cursor.execute("DELETE FROM candidates WHERE name = ?", (name,))
+            conn.commit()
+            print(f"Candidate '{name}' removed.")
+        elif choice == "3":
+            print("\n--- Registered Voters ---")
+            cursor.execute("SELECT id, name, voted FROM voters")
+            for voter_id, name, voted in cursor.fetchall():
+                print(f"ID: {voter_id}, Name: {name}, Voted: {'Yes' if voted else 'No'}")
+        elif choice == "4":
+            print("\n--- Election Results ---")
+            cursor.execute("SELECT name, votes FROM candidates")
+            for name, votes in cursor.fetchall():
+                print(f"{name}: {votes} votes")
+        elif choice == "5":
+            break
+        else:
+            print("Invalid choice.")
+
+def main():
+    while True:
+        print("\n=== College Election System ===")
+        print("1. Admin Login")
+        print("2. Register as Voter")
+        print("3. Voter Login")
+        print("4. Exit")
+
+        choice = input("Enter your choice: ")
+
+        if choice == "1":
+            pwd = getpass.getpass("Enter admin password: ")
+            if pwd == admin_password:
+                admin_panel()
+            else:
+                print("Incorrect password.")
+        elif choice == "2":
+            register_voter()
+        elif choice == "3":
+            voter_login()
+        elif choice == "4":
+            print("Exiting system.")
+            break
+        else:
+            print("Invalid choice.")
+
+if __name__ == "__main__":
+    main()
